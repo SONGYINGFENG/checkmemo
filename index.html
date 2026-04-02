@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>CheckMemo</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  /* ===== 配置你的 Supabase 信息（第 ~350 行的 JS 部分）===== */
+  *{box-sizing:border-box;margin:0;padding:0;}
+  :root{
+    --bg:#FAFAF8;--bg2:#F2F0EB;--bg3:#E8E6E0;
+    --text:#1C1B18;--text2:#6B6860;--text3:#A8A69F;
+    --border:#E0DDD6;--border2:#C8C5BE;
+    --radius:14px;--radius-sm:8px;
+    --shadow:0 2px 12px rgba(0,0,0,0.07);
+  }
+  @media(prefers-color-scheme:dark){
+    :root{
+      --bg:#1A1A18;--bg2:#242422;--bg3:#2E2E2B;
+      --text:#F0EDE6;--text2:#9A9890;--text3:#5C5A54;
+      --border:#333330;--border2:#484844;
+    }
+  }
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB',sans-serif;min-height:100vh;}
+
+  /* === 登录/配置页 === */
+  #setup-page{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;}
+  .setup-card{background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:32px;width:100%;max-width:420px;}
+  .setup-card h1{font-size:22px;font-weight:600;margin-bottom:6px;}
+  .setup-card p{font-size:13px;color:var(--text2);margin-bottom:24px;line-height:1.6;}
+  .setup-card label{display:block;font-size:12px;color:var(--text2);margin-bottom:6px;font-weight:500;}
+  .setup-card input{width:100%;padding:10px 12px;border:1px solid var(--border2);border-radius:var(--radius-sm);background:var(--bg);color:var(--text);font-size:13px;outline:none;margin-bottom:14px;transition:border 0.15s;}
+  .setup-card input:focus{border-color:#4F7CFF;}
+  .setup-card .hint{font-size:12px;color:var(--text3);margin-top:-10px;margin-bottom:14px;line-height:1.5;}
+  .btn-primary{width:100%;padding:11px;background:#4F7CFF;color:#fff;border:none;border-radius:var(--radius-sm);font-size:14px;font-weight:500;cursor:pointer;transition:opacity 0.15s;}
+  .btn-primary:hover{opacity:0.88;}
+  .error-msg{font-size:12px;color:#FF6B6B;margin-top:10px;text-align:center;display:none;}
+
+  /* === 主应用 === */
+  #app{display:none;max-width:560px;margin:0 auto;padding:20px 16px 40px;}
+  .app-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;}
+  .app-header h1{font-size:20px;font-weight:600;}
+  .sync-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--border2);margin-right:6px;transition:background 0.3s;}
+  .sync-dot.active{background:#2DBF8A;}
+  .sync-label{font-size:12px;color:var(--text3);}
+  .btn-new{padding:8px 16px;background:#4F7CFF;color:#fff;border:none;border-radius:var(--radius-sm);font-size:13px;font-weight:500;cursor:pointer;}
+
+  /* === 卡片网格 === */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;}
+  .list-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:16px;cursor:pointer;position:relative;overflow:hidden;transition:transform 0.15s,box-shadow 0.15s;}
+  .list-card:hover{transform:translateY(-2px);box-shadow:var(--shadow);}
+  .list-card .accent{position:absolute;top:0;left:0;width:4px;height:100%;}
+  .list-card .card-body{padding-left:10px;}
+  .card-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;}
+  .card-title{font-size:15px;font-weight:500;}
+  .badge{font-size:11px;color:var(--text2);background:var(--bg3);padding:2px 8px;border-radius:20px;}
+  .progress-bar{height:4px;background:var(--bg3);border-radius:2px;margin-bottom:10px;overflow:hidden;}
+  .progress-fill{height:100%;border-radius:2px;transition:width 0.4s ease;}
+  .card-items .ci{display:flex;align-items:center;gap:8px;margin-bottom:5px;opacity:1;}
+  .card-items .ci.done{opacity:0.4;}
+  .card-items .ci .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+  .card-items .ci span{font-size:12px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .card-items .ci.done span{text-decoration:line-through;}
+  .more-label{font-size:11px;color:var(--text3);}
+
+  /* === 空状态 === */
+  .empty{text-align:center;padding:60px 20px;color:var(--text3);}
+  .empty .icon{font-size:44px;margin-bottom:12px;}
+  .empty p{font-size:14px;}
+
+  /* === 新建表单 === */
+  .create-card{background:var(--bg2);border:1px solid var(--border2);border-radius:var(--radius);padding:18px;margin-bottom:14px;}
+  .create-card h3{font-size:14px;font-weight:500;margin-bottom:12px;}
+  .create-card input{width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);color:var(--text);font-size:14px;outline:none;margin-bottom:12px;}
+  .create-card input:focus{border-color:#4F7CFF;}
+  .color-row{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;}
+  .color-dot{width:24px;height:24px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:transform 0.1s;}
+  .color-dot.selected{transform:scale(1.2);border-color:rgba(0,0,0,0.2);}
+  .btn-row{display:flex;gap:8px;}
+  .btn-row button{flex:1;padding:9px;border-radius:var(--radius-sm);font-size:13px;font-weight:500;cursor:pointer;border:1px solid var(--border);}
+  .btn-confirm{background:#4F7CFF;color:#fff;border-color:#4F7CFF !important;}
+  .btn-cancel{background:var(--bg);color:var(--text2);}
+
+  /* === 详情页 === */
+  #detail-page{display:none;max-width:560px;margin:0 auto;padding:20px 16px 40px;}
+  .detail-header{display:flex;align-items:center;gap:10px;margin-bottom:20px;}
+  .btn-back{background:none;border:none;cursor:pointer;color:var(--text2);font-size:13px;padding:6px 10px;border-radius:var(--radius-sm);transition:background 0.15s;}
+  .btn-back:hover{background:var(--bg3);}
+  .btn-del-list{margin-left:auto;background:none;border:none;cursor:pointer;color:#FF6B6B;font-size:13px;padding:6px 10px;}
+  .detail-title-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+  .detail-color{width:12px;height:12px;border-radius:50%;flex-shrink:0;}
+  .detail-title{font-size:22px;font-weight:600;cursor:text;color:var(--text);}
+  .detail-title-input{font-size:22px;font-weight:600;border:none;border-bottom:2px solid #4F7CFF;outline:none;background:transparent;color:var(--text);width:100%;}
+  .detail-progress-row{display:flex;align-items:center;gap:10px;margin-bottom:20px;}
+  .detail-bar{flex:1;height:6px;background:var(--bg3);border-radius:3px;overflow:hidden;}
+  .detail-bar-fill{height:100%;border-radius:3px;transition:width 0.4s ease;}
+  .detail-pct{font-size:12px;color:var(--text2);white-space:nowrap;}
+  .items-list{margin-bottom:20px;}
+  .item-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--border);}
+  .check-circle{width:22px;height:22px;border-radius:50%;border:2px solid var(--border2);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:all 0.2s;}
+  .check-circle.done{border:none;}
+  .check-circle svg{display:none;}
+  .check-circle.done svg{display:block;}
+  .item-text{flex:1;font-size:15px;cursor:pointer;transition:all 0.2s;color:var(--text);}
+  .item-text.done{text-decoration:line-through;color:var(--text3);}
+  .item-text-input{flex:1;font-size:15px;border:none;border-bottom:1.5px solid #4F7CFF;outline:none;background:transparent;color:var(--text);}
+  .btn-del-item{background:none;border:none;cursor:pointer;color:var(--text3);font-size:18px;padding:0 4px;line-height:1;}
+  .add-row{display:flex;gap:8px;}
+  .add-input{flex:1;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg2);color:var(--text);font-size:14px;outline:none;transition:border 0.15s;}
+  .add-input:focus{border-color:#4F7CFF;}
+  .btn-add{padding:10px 18px;background:#4F7CFF;color:#fff;border:none;border-radius:var(--radius-sm);font-size:14px;font-weight:500;cursor:pointer;}
+
+  /* === 加载遮罩 === */
+  #loading{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--text2);z-index:100;}
+</style>
+</head>
+<body>
+
+<!-- 加载中 -->
+<div id="loading">连接中...</div>
+
+<!-- 第一步：配置 Supabase -->
+<div id="setup-page" style="display:none;">
+  <div class="setup-card">
+    <h1>⚙️ 初始化 CheckMemo</h1>
+    <p>首次使用需填入你的 Supabase 信息。<br>只需填一次，之后自动记住。</p>
+    <label>Supabase Project URL</label>
+    <input id="input-url" type="text" placeholder="https://xxxx.supabase.co">
+    <label>Supabase Anon Key</label>
+    <input id="input-key" type="text" placeholder="eyJhbGciOiJIUzI1NiIs...">
+    <p class="hint">在 Supabase 控制台 → Project Settings → API 中找到以上信息</p>
+    <button class="btn-primary" onclick="connectSupabase()">连接并开始使用</button>
+    <p class="error-msg" id="conn-error">连接失败，请检查 URL 和 Key 是否正确</p>
+  </div>
+</div>
+
+<!-- 主列表页 -->
+<div id="app">
+  <div class="app-header">
+    <div>
+      <h1>CheckMemo</h1>
+      <div style="display:flex;align-items:center;margin-top:3px;">
+        <span class="sync-dot" id="sync-dot"></span>
+        <span class="sync-label" id="sync-label">同步中...</span>
+      </div>
+    </div>
+    <button class="btn-new" onclick="showCreate()">+ 新建</button>
+  </div>
+
+  <div id="create-form" style="display:none;">
+    <div class="create-card">
+      <h3>新建清单</h3>
+      <input id="new-title" placeholder="清单名称..." onkeydown="if(event.key==='Enter')confirmCreate()">
+      <div class="color-row" id="color-row"></div>
+      <div class="btn-row">
+        <button class="btn-confirm" onclick="confirmCreate()">创建</button>
+        <button class="btn-cancel" onclick="hideCreate()">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" style="display:none;">
+    <div class="icon">📋</div>
+    <p>还没有清单，点击"新建"开始吧</p>
+  </div>
+</div>
+
+<!-- 详情页 -->
+<div id="detail-page">
+  <div class="detail-header">
+    <button class="btn-back" onclick="showList()">← 返回</button>
+    <button class="btn-del-list" onclick="deleteCurrentList()">删除清单</button>
+  </div>
+  <div class="detail-title-row">
+    <div class="detail-color" id="detail-color"></div>
+    <div class="detail-title" id="detail-title" ondblclick="startEditTitle()"></div>
+    <input class="detail-title-input" id="detail-title-input" style="display:none;" onblur="saveTitle()" onkeydown="if(event.key==='Enter')this.blur()">
+  </div>
+  <div class="detail-progress-row">
+    <div class="detail-bar"><div class="detail-bar-fill" id="detail-bar-fill"></div></div>
+    <span class="detail-pct" id="detail-pct"></span>
+  </div>
+  <div class="items-list" id="items-list"></div>
+  <div class="add-row">
+    <input class="add-input" id="add-input" placeholder="添加新条目..." onkeydown="if(event.key==='Enter')addItem()">
+    <button class="btn-add" onclick="addItem()">+ 添加</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  ★ 可选：直接在这里填写 Supabase 信息（跳过首次配置页）
+//    填写后用户打开就直接进入应用，无需手动配置
+// ============================================================
+const PRESET_URL = '';   // 例如: 'https://abcdefg.supabase.co'
+const PRESET_KEY = '';   // 例如: 'eyJhbGciOiJIUzI1NiIs...'
+// ============================================================
+
+const STORAGE_URL_KEY = 'cm_supabase_url';
+const STORAGE_KEY_KEY = 'cm_supabase_key';
+const TABLE = 'checkmemo_data';
+const DATA_ID = 'main';
+const COLORS = ['#4F7CFF','#2DBF8A','#FF6B6B','#F7B731','#A855F7','#F97316','#06B6D4','#EC4899'];
+
+let supabase = null;
+let state = { lists: [] };
+let currentListId = null;
+let selectedColor = COLORS[0];
+let realtimeChannel = null;
+
+// ---- 初始化 ----
+async function init() {
+  const url = PRESET_URL || localStorage.getItem(STORAGE_URL_KEY);
+  const key = PRESET_KEY || localStorage.getItem(STORAGE_KEY_KEY);
+  if (url && key) {
+    await connect(url, key);
+  } else {
+    hide('loading');
+    show('setup-page');
+  }
+}
+
+async function connect(url, key) {
+  try {
+    supabase = window.supabase.createClient(url, key);
+    await loadData();
+    localStorage.setItem(STORAGE_URL_KEY, url);
+    localStorage.setItem(STORAGE_KEY_KEY, key);
+    setupRealtime();
+    hide('loading');
+    hide('setup-page');
+    show('app');
+    renderGrid();
+  } catch(e) {
+    hide('loading');
+    show('setup-page');
+    document.getElementById('conn-error').style.display = 'block';
+  }
+}
+
+async function connectSupabase() {
+  const url = document.getElementById('input-url').value.trim();
+  const key = document.getElementById('input-key').value.trim();
+  if (!url || !key) return;
+  show('loading');
+  document.getElementById('conn-error').style.display = 'none';
+  await connect(url, key);
+}
+
+// ---- 数据读写 ----
+async function loadData() {
+  const { data, error } = await supabase.from(TABLE).select('*').eq('id', DATA_ID).single();
+  if (error && error.code !== 'PGRST116') throw error;
+  if (data) {
+    state = data.content;
+  } else {
+    state = { lists: [] };
+    await supabase.from(TABLE).insert({ id: DATA_ID, content: state });
+  }
+}
+
+async function saveData() {
+  setSyncDot(false);
+  await supabase.from(TABLE).upsert({ id: DATA_ID, content: state, updated_at: new Date().toISOString() });
+  setSyncDot(true);
+  setTimeout(() => setSyncDot(null), 1500);
+}
+
+function setSyncDot(ok) {
+  const dot = document.getElementById('sync-dot');
+  const label = document.getElementById('sync-label');
+  if (ok === true) { dot.className = 'sync-dot active'; label.textContent = '已同步'; }
+  else if (ok === false) { dot.className = 'sync-dot'; label.textContent = '同步中...'; }
+  else { dot.className = 'sync-dot'; label.textContent = '多端同步'; }
+}
+
+// ---- 实时订阅 ----
+function setupRealtime() {
+  realtimeChannel = supabase.channel('checkmemo')
+    .on('postgres_changes', { event: '*', schema: 'public', table: TABLE, filter: `id=eq.${DATA_ID}` }, async (payload) => {
+      if (payload.new && payload.new.content) {
+        state = payload.new.content;
+        setSyncDot(true);
+        setTimeout(() => setSyncDot(null), 1500);
+        if (currentListId) renderDetail();
+        else renderGrid();
+      }
+    }).subscribe();
+}
+
+// ---- 工具函数 ----
+function uid() { return Math.random().toString(36).slice(2, 9); }
+function show(id) { document.getElementById(id).style.display = ''; }
+function hide(id) { document.getElementById(id).style.display = 'none'; }
+
+// ---- 渲染列表 ----
+function renderGrid() {
+  const grid = document.getElementById('grid');
+  const empty = document.getElementById('empty');
+  grid.innerHTML = '';
+  if (!state.lists || state.lists.length === 0) { show('empty'); return; }
+  hide('empty');
+  state.lists.forEach(list => {
+    const done = list.items.filter(i => i.done).length;
+    const total = list.items.length;
+    const pct = total > 0 ? Math.round(done / total * 100) : 0;
+    const preview = list.items.slice(0, 3);
+    const more = list.items.length - 3;
+    const card = document.createElement('div');
+    card.className = 'list-card';
+    card.onclick = () => openList(list.id);
+    card.innerHTML = `
+      <div class="accent" style="background:${list.color}"></div>
+      <div class="card-body">
+        <div class="card-top">
+          <span class="card-title">${esc(list.title)}</span>
+          <span class="badge">${done}/${total}</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:${list.color}"></div></div>
+        <div class="card-items">
+          ${preview.map(it => `<div class="ci${it.done?' done':''}"><div class="dot" style="background:${it.done ? list.color : 'var(--border2)'}"></div><span>${esc(it.text)}</span></div>`).join('')}
+          ${more > 0 ? `<span class="more-label">+${more} 更多</span>` : ''}
+        </div>
+      </div>`;
+    grid.appendChild(card);
+  });
+}
+
+// ---- 新建清单 ----
+function showCreate() {
+  const row = document.getElementById('color-row');
+  row.innerHTML = '';
+  COLORS.forEach(c => {
+    const d = document.createElement('div');
+    d.className = 'color-dot' + (c === selectedColor ? ' selected' : '');
+    d.style.background = c;
+    d.onclick = () => { selectedColor = c; document.querySelectorAll('.color-dot').forEach(x => x.classList.remove('selected')); d.classList.add('selected'); };
+    row.appendChild(d);
+  });
+  show('create-form');
+  document.getElementById('new-title').focus();
+}
+function hideCreate() { hide('create-form'); document.getElementById('new-title').value = ''; }
+async function confirmCreate() {
+  const t = document.getElementById('new-title').value.trim();
+  if (!t) return;
+  const newList = { id: uid(), title: t, color: selectedColor, items: [] };
+  state.lists.push(newList);
+  hideCreate();
+  renderGrid();
+  await saveData();
+  openList(newList.id);
+}
+
+// ---- 详情页 ----
+function openList(id) {
+  currentListId = id;
+  hide('app');
+  show('detail-page');
+  renderDetail();
+}
+function showList() {
+  currentListId = null;
+  hide('detail-page');
+  show('app');
+  renderGrid();
+}
+
+function getList() { return state.lists.find(l => l.id === currentListId); }
+
+function renderDetail() {
+  const list = getList();
+  if (!list) { showList(); return; }
+  const done = list.items.filter(i => i.done).length;
+  const total = list.items.length;
+  const pct = total > 0 ? Math.round(done / total * 100) : 0;
+  document.getElementById('detail-color').style.background = list.color;
+  document.getElementById('detail-title').textContent = list.title;
+  document.getElementById('detail-bar-fill').style.width = pct + '%';
+  document.getElementById('detail-bar-fill').style.background = list.color;
+  document.getElementById('detail-pct').textContent = `${done}/${total} 完成`;
+  const el = document.getElementById('items-list');
+  el.innerHTML = '';
+  if (list.items.length === 0) {
+    el.innerHTML = '<p style="text-align:center;color:var(--text3);padding:30px 0;font-size:14px;">暂无条目，添加第一个吧</p>';
+  }
+  list.items.forEach(item => {
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    row.innerHTML = `
+      <div class="check-circle${item.done?' done':''}" style="${item.done?'background:'+list.color:''}" onclick="toggleItem('${item.id}')">
+        <svg width="12" height="10" viewBox="0 0 12 10" fill="none"><path d="M1 5L4.5 8.5L11 1.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <span class="item-text${item.done?' done':''}" onclick="toggleItem('${item.id}')" ondblclick="startEditItem('${item.id}',this)">${esc(item.text)}</span>
+      <button class="btn-del-item" onclick="deleteItem('${item.id}')">×</button>`;
+    el.appendChild(row);
+  });
+}
+
+async function toggleItem(id) {
+  const list = getList();
+  const item = list.items.find(i => i.id === id);
+  item.done = !item.done;
+  renderDetail();
+  await saveData();
+}
+
+async function addItem() {
+  const input = document.getElementById('add-input');
+  const t = input.value.trim();
+  if (!t) return;
+  const list = getList();
+  list.items.push({ id: uid(), text: t, done: false });
+  input.value = '';
+  renderDetail();
+  await saveData();
+  input.focus();
+}
+
+async function deleteItem(id) {
+  const list = getList();
+  list.items = list.items.filter(i => i.id !== id);
+  renderDetail();
+  await saveData();
+}
+
+function startEditItem(id, el) {
+  const list = getList();
+  const item = list.items.find(i => i.id === id);
+  const inp = document.createElement('input');
+  inp.className = 'item-text-input';
+  inp.value = item.text;
+  inp.onblur = async () => { item.text = inp.value.trim() || item.text; renderDetail(); await saveData(); };
+  inp.onkeydown = (e) => { if(e.key==='Enter') inp.blur(); };
+  el.replaceWith(inp);
+  inp.focus();
+}
+
+async function deleteCurrentList() {
+  if (!confirm('确定删除此清单？')) return;
+  state.lists = state.lists.filter(l => l.id !== currentListId);
+  await saveData();
+  showList();
+}
+
+// ---- 标题编辑 ----
+function startEditTitle() {
+  const list = getList();
+  const inp = document.getElementById('detail-title-input');
+  inp.value = list.title;
+  hide('detail-title');
+  inp.style.display = '';
+  inp.focus();
+}
+async function saveTitle() {
+  const list = getList();
+  const t = document.getElementById('detail-title-input').value.trim();
+  if (t) list.title = t;
+  document.getElementById('detail-title-input').style.display = 'none';
+  show('detail-title');
+  renderDetail();
+  await saveData();
+}
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+init();
+</script>
+</body>
+</html>
